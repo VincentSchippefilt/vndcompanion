@@ -1,5 +1,5 @@
 // Offline cache. Bump the version when you change a file, so phones fetch the new one.
-const CACHE = "vnd-eur-v13";
+const CACHE = "vnd-eur-v14";
 const FILES = ["./", "./index.html", "./manifest.json", "./icon.svg"];
 
 self.addEventListener("install", event => {

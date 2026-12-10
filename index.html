@@ -110,6 +110,9 @@
   .rate-line { display: flex; align-items: center; gap: 8px; font-size: 20px; }
   .rate-line input { flex: 1; min-width: 0; font-size: 22px; padding: 10px; border-radius: 10px;
                      border: 2px solid var(--border); background: var(--bg); color: var(--text); }
+  .list-input { width: 100%; font-size: 18px; padding: 10px; border-radius: 10px;
+                border: 2px solid var(--border); background: var(--bg); color: var(--text); }
+  dialog h2 + .rate-line, dialog h2 + .lbl { margin-top: 0; }
   .err { color: #dc2626; font-size: 14px; min-height: 20px; margin-top: 6px; }
   .dlg-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
   .dlg-btns button { flex: 1; padding: 12px 8px; font-size: 16px; }
@@ -168,8 +171,12 @@
     <span>₫</span>
   </div>
   <div class="err" id="rateErr"></div>
+  <h2>Montants de la liste</h2>
+  <label class="lbl" for="amountsInput"><span>En milliers, séparés par des virgules</span></label>
+  <input id="amountsInput" class="list-input" type="text" autocomplete="off" placeholder="20, 50, 100, 200, 500">
+  <div class="err" id="amountsErr"></div>
   <div class="dlg-btns">
-    <button id="rateDefault">Valeur par défaut</button>
+    <button id="rateDefault">Valeurs par défaut</button>
   </div>
   <div class="dlg-btns">
     <button id="rateCancel">Annuler</button>
@@ -210,6 +217,28 @@ function loadRate() {
   return r > 0 && Number.isFinite(r) ? r : DEFAULT_RATE;
 }
 let rate = loadRate();
+
+/* Amounts shown in the reference table (in ₫), editable in the settings */
+const DEFAULT_AMOUNTS = [20000, 50000, 100000, 200000, 500000, 750000];
+const AMOUNTS_KEY = "vnd-eur-amounts";
+function loadAmounts() {
+  try {
+    const a = JSON.parse(localStorage.getItem(AMOUNTS_KEY));
+    if (Array.isArray(a) && a.length && a.every(v => Number.isFinite(v) && v > 0)) return a;
+  } catch (e) { /* ignore broken value */ }
+  return DEFAULT_AMOUNTS;
+}
+let amounts = loadAmounts();
+const amountsToText = list => list.map(v => String(v / 1000)).join(", ");
+/* "20, 50, 1.5, 2m" -> [1500, 20000, 50000, 2000000]. Commas separate items, so decimals use a dot.
+   Returns null if any item is invalid. */
+function parseAmountList(text) {
+  const items = text.split(/[,;\s]+/).filter(Boolean);
+  if (!items.length) return null;
+  const list = items.map(t => parseAmount(t, true));
+  if (list.some(v => v === null || v <= 0)) return null;
+  return [...new Set(list.map(v => Math.min(v, MAX_PRICE)))].sort((a, b) => a - b);
+}
 
 /* ---------- Parsing ----------
    inThousands = false (rate): "30000", "30 000", "30.000", "30k"
@@ -284,7 +313,7 @@ function changeCount(v, delta) {
 
 /* ---------- Rendering ---------- */
 function renderReference() {
-  $("vndTable").innerHTML = [20000, 50000, 100000, 200000, 500000, 750000]
+  $("vndTable").innerHTML = amounts
     .map(v => `<tr data-v="${v}"><td>${shortVnd(v)}</td><td>${fmtEur(v / rate)} ›</td></tr>`).join("");
   $("rateFooter").textContent = `1 € = ${fmtVnd(rate)}  ⚙️`;
 }
@@ -375,7 +404,8 @@ $("resetBills").addEventListener("click", () => { resetBills(); renderBills(); }
 const dlg = $("settings");
 function openSettings() {
   $("rateInput").value = nf.format(rate);
-  $("rateErr").textContent = "";
+  $("amountsInput").value = amountsToText(amounts);
+  $("rateErr").textContent = ""; $("amountsErr").textContent = "";
   dlg.showModal();
 }
 $("openSettings").addEventListener("click", openSettings);
@@ -383,11 +413,18 @@ $("rateFooter").addEventListener("click", openSettings);
 $("rateCancel").addEventListener("click", () => dlg.close());
 $("rateDefault").addEventListener("click", () => {
   $("rateInput").value = nf.format(DEFAULT_RATE);
-  $("rateErr").textContent = "";
+  $("amountsInput").value = amountsToText(DEFAULT_AMOUNTS);
+  $("rateErr").textContent = ""; $("amountsErr").textContent = "";
 });
 $("rateSave").addEventListener("click", () => {
   const r = parseAmount($("rateInput").value);
-  if (!r || r <= 0) { $("rateErr").textContent = "Entre un nombre plus grand que 0."; return; }
+  const list = parseAmountList($("amountsInput").value);
+  $("rateErr").textContent = !r || r <= 0 ? "Entre un nombre plus grand que 0." : "";
+  $("amountsErr").textContent = list ? "" : "Entre des nombres séparés par des virgules, ex. 20, 50, 100.";
+  if (!r || r <= 0 || !list) return;
+  amounts = list;
+  if (JSON.stringify(list) === JSON.stringify(DEFAULT_AMOUNTS)) localStorage.removeItem(AMOUNTS_KEY);
+  else localStorage.setItem(AMOUNTS_KEY, JSON.stringify(list));
   rate = r;
   if (r === DEFAULT_RATE) localStorage.removeItem(RATE_KEY);
   else localStorage.setItem(RATE_KEY, String(r));
