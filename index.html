@@ -104,7 +104,13 @@
   footer { margin-top: 18px; text-align: center; }
   footer button { background: transparent; color: var(--muted); font-size: 15px; padding: 8px; text-decoration: underline; }
   dialog { border: none; border-radius: 16px; padding: 18px; width: min(92vw, 380px);
+           max-height: 90vh; overflow-y: auto;
            background: var(--card); color: var(--text); }
+  .color-row { display: flex; align-items: center; gap: 10px; padding: 4px 0; }
+  .color-row .bill { width: 84px; }
+  .color-row .bill .v { font-size: 17px; }
+  .color-row input[type=color] { width: 52px; height: 38px; padding: 2px; border: 2px solid var(--border);
+                                 border-radius: 8px; background: var(--bg); }
   dialog::backdrop { background: rgba(0,0,0,.5); }
   dialog h2 { margin-bottom: 12px; }
   .rate-line { display: flex; align-items: center; gap: 8px; font-size: 20px; }
@@ -175,6 +181,9 @@
   <label class="lbl" for="amountsInput"><span>En milliers, séparés par des virgules</span></label>
   <input id="amountsInput" class="list-input" type="text" autocomplete="off" placeholder="20, 50, 100, 200, 500">
   <div class="err" id="amountsErr"></div>
+  <h2>Couleurs des billets</h2>
+  <label class="lbl"><span>Couleur principale, puis secondaire</span></label>
+  <div id="colorRows"></div>
   <div class="dlg-btns">
     <button id="rateDefault">Valeurs par défaut</button>
   </div>
@@ -193,16 +202,34 @@ const MAX_PRICE = 2_000_000_000;      // safety cap for the banknote search
 // Vietnamese banknotes in use. Colours follow the State Bank of Vietnam descriptions
 // (sbv.gov.vn "Typical features"): main colour -> secondary colour.
 const BILLS = [
-  { v: 500000, c: "linear-gradient(135deg,#1d4ed8,#6d4bc4)" }, // blue + bluish purple
-  { v: 200000, c: "linear-gradient(135deg,#7f1d1d,#b9503a)" }, // brownish red
-  { v: 100000, c: "linear-gradient(135deg,#14532d,#3f8f5a)" }, // dark green
-  { v: 50000,  c: "linear-gradient(135deg,#7a1f4a,#b5527c)" }, // red + purplish brown (pink-magenta)
-  { v: 20000,  c: "linear-gradient(135deg,#172554,#2f5fb3)" }, // dark blue
-  { v: 10000,  c: "linear-gradient(135deg,#5c3d1a,#b8ad48)" }, // dark brown on greenish yellow
-  { v: 5000,   c: "linear-gradient(135deg,#1e2f5c,#5a6f9e)" }, // dark blue (paper)
-  { v: 2000,   c: "linear-gradient(135deg,#3f2a1c,#80604a)" }, // dark brown (paper)
-  { v: 1000,   c: "linear-gradient(135deg,#4c1d6b,#8e5bb5)" }, // purple (paper)
+  { v: 500000, c: ["#1d4ed8", "#6d4bc4"] }, // blue + bluish purple
+  { v: 200000, c: ["#7f1d1d", "#b9503a"] }, // brownish red
+  { v: 100000, c: ["#14532d", "#3f8f5a"] }, // dark green
+  { v: 50000,  c: ["#7a1f4a", "#b5527c"] }, // red + purplish brown (pink-magenta)
+  { v: 20000,  c: ["#172554", "#2f5fb3"] }, // dark blue
+  { v: 10000,  c: ["#5c3d1a", "#b8ad48"] }, // dark brown on greenish yellow
+  { v: 5000,   c: ["#1e2f5c", "#5a6f9e"] }, // dark blue (paper)
+  { v: 2000,   c: ["#3f2a1c", "#80604a"] }, // dark brown (paper)
+  { v: 1000,   c: ["#4c1d6b", "#8e5bb5"] }, // purple (paper)
 ];
+
+/* Note colours: defaults above, can be changed in the settings (saved on the phone) */
+const COLORS_KEY = "vnd-eur-colors";
+const DEFAULT_COLORS = Object.fromEntries(BILLS.map(b => [b.v, b.c]));
+const isHex = c => typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c);
+function loadColors() {
+  const colors = structuredClone(DEFAULT_COLORS);
+  try {
+    const saved = JSON.parse(localStorage.getItem(COLORS_KEY)) || {};
+    for (const v in colors) {
+      const c = saved[v];
+      if (Array.isArray(c) && c.length === 2 && c.every(isHex)) colors[v] = c;
+    }
+  } catch (e) { /* ignore broken value */ }
+  return colors;
+}
+let colors = loadColors();
+const billBg = (v, cols = colors) => `linear-gradient(135deg,${cols[v][0]},${cols[v][1]})`;
 
 const nf = new Intl.NumberFormat("fr-FR");
 const ef = new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" });
@@ -322,7 +349,7 @@ function renderBills() {
   const rows = BILLS.filter(b => showAll || counts[b.v] > 0 || locked.has(b.v)).map(b => {
     const n = counts[b.v] || 0, isLocked = locked.has(b.v);
     return `<div class="row${isLocked ? " locked" : ""}">
-      <div class="bill" style="background:${b.c}"${isLocked ? ` data-unlock="${b.v}" title="Libérer"` : ""}>${isLocked ? '<span class="lockbadge">🔒</span>' : ""}<span class="v">${shortVnd(b.v)}</span><span class="u">≈ ${fmtEur(b.v / rate)}</span></div>
+      <div class="bill" style="background:${billBg(b.v)}"${isLocked ? ` data-unlock="${b.v}" title="Libérer"` : ""}>${isLocked ? '<span class="lockbadge">🔒</span>' : ""}<span class="v">${shortVnd(b.v)}</span><span class="u">≈ ${fmtEur(b.v / rate)}</span></div>
       <div class="mid"><span class="count">× ${n}</span><span class="sub">${fmtVnd(n * b.v)}</span><span class="sub">${fmtEur(n * b.v / rate)}</span></div>
       <div class="ctrls">
         <button data-v="${b.v}" data-d="-1" aria-label="Moins">−</button>
@@ -406,8 +433,25 @@ function openSettings() {
   $("rateInput").value = nf.format(rate);
   $("amountsInput").value = amountsToText(amounts);
   $("rateErr").textContent = ""; $("amountsErr").textContent = "";
+  renderColorRows(colors);
   dlg.showModal();
 }
+/* Colour editor: edits a draft copy, applied only on "Enregistrer" */
+let draftColors = null;
+function renderColorRows(from) {
+  draftColors = structuredClone(from);
+  $("colorRows").innerHTML = BILLS.map(b => `<div class="color-row">
+      <div class="bill" id="prev${b.v}" style="background:${billBg(b.v, draftColors)}"><span class="v">${shortVnd(b.v)}</span></div>
+      <input type="color" data-v="${b.v}" data-i="0" value="${draftColors[b.v][0]}" aria-label="${shortVnd(b.v)} couleur principale">
+      <input type="color" data-v="${b.v}" data-i="1" value="${draftColors[b.v][1]}" aria-label="${shortVnd(b.v)} couleur secondaire">
+    </div>`).join("");
+}
+$("colorRows").addEventListener("input", e => {
+  const { v, i } = e.target.dataset;
+  if (!v || !isHex(e.target.value)) return;
+  draftColors[v][Number(i)] = e.target.value;
+  $("prev" + v).style.background = billBg(v, draftColors);
+});
 $("openSettings").addEventListener("click", openSettings);
 $("rateFooter").addEventListener("click", openSettings);
 $("rateCancel").addEventListener("click", () => dlg.close());
@@ -415,6 +459,7 @@ $("rateDefault").addEventListener("click", () => {
   $("rateInput").value = nf.format(DEFAULT_RATE);
   $("amountsInput").value = amountsToText(DEFAULT_AMOUNTS);
   $("rateErr").textContent = ""; $("amountsErr").textContent = "";
+  renderColorRows(DEFAULT_COLORS);
 });
 $("rateSave").addEventListener("click", () => {
   const r = parseAmount($("rateInput").value);
@@ -425,6 +470,9 @@ $("rateSave").addEventListener("click", () => {
   amounts = list;
   if (JSON.stringify(list) === JSON.stringify(DEFAULT_AMOUNTS)) localStorage.removeItem(AMOUNTS_KEY);
   else localStorage.setItem(AMOUNTS_KEY, JSON.stringify(list));
+  colors = draftColors;
+  if (JSON.stringify(colors) === JSON.stringify(DEFAULT_COLORS)) localStorage.removeItem(COLORS_KEY);
+  else localStorage.setItem(COLORS_KEY, JSON.stringify(colors));
   rate = r;
   if (r === DEFAULT_RATE) localStorage.removeItem(RATE_KEY);
   else localStorage.setItem(RATE_KEY, String(r));
