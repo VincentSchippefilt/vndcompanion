@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f766e">
+<title>Dong → Euro</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #fff; --text: #111827; --muted: #6b7280;
+    --accent: #0f766e; --border: #e5e7eb; --btn: #eef2f3;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0b1120; --card: #151c2e; --text: #f3f4f6; --muted: #9ca3af;
+            --accent: #2dd4bf; --border: #263043; --btn: #1f2940; }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg); color: var(--text); font-size: 18px;
+    padding: max(12px, env(safe-area-inset-top)) 14px 24px;
+  }
+  header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  h1 { font-size: 20px; margin: 0; }
+  button { font: inherit; color: inherit; border: none; border-radius: 10px; background: var(--btn); cursor: pointer; }
+  .icon-btn { font-size: 24px; width: 46px; height: 46px; }
+  label.lbl { display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
+              color: var(--muted); font-size: 15px; margin-bottom: 6px; }
+  .lbl-hint { font-size: 13px; font-style: italic; opacity: .85; white-space: nowrap; }
+  .input-wrap { position: relative; }
+  #price {
+    width: 100%; font-size: 30px; padding: 14px 150px 14px 14px; border-radius: 14px;
+    border: 2px solid var(--border); background: var(--card); color: var(--text); outline: none;
+  }
+  #price:focus { border-color: var(--accent); }
+  /* K | M segmented control (radio-like) */
+  #unitSel { position: absolute; right: 48px; top: 50%; transform: translateY(-50%);
+             display: flex; border: 2px solid var(--accent); border-radius: 10px; overflow: hidden; }
+  #unitSel button { width: 42px; height: 40px; font-size: 20px; font-weight: 800; border-radius: 0;
+                    background: transparent; color: var(--accent); }
+  #unitSel button.on { background: var(--accent); color: #fff; }
+  #clear { position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
+           width: 36px; height: 36px; font-size: 20px; background: transparent; color: var(--muted); }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px; margin-top: 14px; }
+  .result { text-align: center; }
+  .result .vnd { color: var(--muted); font-size: 18px; }
+  .result .eur { font-size: 40px; font-weight: 700; color: var(--accent); margin-top: 4px; }
+  /* Reference table: font scales with window width, so it stays readable in a small floating window */
+  #reference { padding: 4px 14px; }
+  table { width: 100%; border-collapse: collapse; font-size: clamp(20px, 9vw, 40px); }
+  td { padding: 0.28em 0; border-top: 1px solid var(--border); white-space: nowrap; }
+  tr:first-child td { border-top: none; }
+  td:first-child { color: var(--muted); }
+  td:last-child { text-align: right; font-weight: 700; color: var(--accent); }
+  /* Small windows (floating window, split screen): tighter chrome */
+  @media (max-width: 360px), (max-height: 480px) {
+    body { padding: 6px 8px 10px; font-size: 16px; }
+    header { margin-bottom: 4px; }
+    h1 { font-size: 16px; }
+    .icon-btn { width: 38px; height: 38px; font-size: 20px; }
+    label.lbl { display: none; }
+    #price { font-size: 22px; padding: 8px 124px 8px 10px; }
+    #unitSel { right: 42px; }
+    #unitSel button { width: 36px; height: 34px; font-size: 17px; }
+    .card { margin-top: 8px; padding: 10px; }
+    #reference { padding: 2px 10px; }
+    .result .eur { font-size: 32px; }
+    footer { margin-top: 8px; }
+  }
+  h2 { font-size: 17px; margin: 0; }
+  .bills-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+  .bills-head button { font-size: 14px; padding: 8px 10px; }
+  /* Big note on the left; count on top and buttons below on the right */
+  .row { display: grid; grid-template-columns: auto 1fr auto; align-items: stretch; column-gap: 10px;
+         padding: 10px 0; border-top: 1px solid var(--border); }
+  .row:first-of-type { border-top: none; }
+  .bill {
+    width: min(168px, 40vw); aspect-ratio: 2 / 1; border-radius: 8px; position: relative; overflow: hidden;
+    display: flex; align-items: center; justify-content: center; flex-direction: column;
+    color: #fff; font-weight: 800; line-height: 1; text-shadow: 0 1px 2px rgba(0,0,0,.45);
+    box-shadow: inset 0 0 0 2px rgba(255,255,255,.35), 0 1px 3px rgba(0,0,0,.3);
+  }
+  .bill::before { content: ""; position: absolute; right: -12%; top: 50%; width: 46%; aspect-ratio: 1;
+                  transform: translateY(-50%); border-radius: 50%; background: rgba(255,255,255,.18); }
+  .bill .v { font-size: min(32px, 7.6vw); position: relative; }
+  .bill .u { font-size: min(15px, 3.5vw); font-weight: 600; opacity: .9; position: relative; margin-top: 2px; }
+  .mid { display: flex; flex-direction: column; justify-content: center; min-width: 0; }
+  .count { font-size: 22px; font-weight: 700; }
+  .sub { font-size: 13px; color: var(--muted); }
+  .ctrls { display: flex; align-items: stretch; gap: 6px; }
+  .ctrls button { width: 44px; font-size: 26px; font-weight: 700; }
+  .bill[data-unlock] { cursor: pointer; outline: 3px solid var(--accent); outline-offset: 2px; }
+  .lockbadge { position: absolute; top: 3px; left: 4px; font-size: min(18px, 4.5vw); text-shadow: none; }
+  .row.locked .count { color: var(--accent); }
+  .summary { margin-top: 10px; padding-top: 10px; border-top: 2px solid var(--border); font-size: 16px; }
+  .summary b { font-size: 18px; }
+  .summary .extra { color: #d97706; }
+  .summary .missing { color: #dc2626; }
+  .hint { color: var(--muted); font-size: 13px; margin-top: 6px; }
+  footer { margin-top: 18px; text-align: center; }
+  footer button { background: transparent; color: var(--muted); font-size: 15px; padding: 8px; text-decoration: underline; }
+  dialog { border: none; border-radius: 16px; padding: 18px; width: min(92vw, 380px);
+           background: var(--card); color: var(--text); }
+  dialog::backdrop { background: rgba(0,0,0,.5); }
+  dialog h2 { margin-bottom: 12px; }
+  .rate-line { display: flex; align-items: center; gap: 8px; font-size: 20px; }
+  .rate-line input { flex: 1; min-width: 0; font-size: 22px; padding: 10px; border-radius: 10px;
+                     border: 2px solid var(--border); background: var(--bg); color: var(--text); }
+  .err { color: #dc2626; font-size: 14px; min-height: 20px; margin-top: 6px; }
+  .dlg-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .dlg-btns button { flex: 1; padding: 12px 8px; font-size: 16px; }
+  .primary { background: var(--accent) !important; color: #fff !important; font-weight: 700; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Dong → Euro</h1>
+  <button class="icon-btn" id="openSettings" aria-label="Taux de change">⚙️</button>
+</header>
+
+<label class="lbl" for="price"><span>Prix en dongs</span><span class="lbl-hint">K = milliers · M = millions</span></label>
+<div class="input-wrap">
+  <input id="price" type="text" inputmode="decimal" autocomplete="off" placeholder="ex. 150">
+  <div id="unitSel" role="radiogroup" aria-label="Unité">
+    <button data-unit="k" role="radio" aria-checked="true" class="on" aria-label="Milliers">K</button>
+    <button data-unit="m" role="radio" aria-checked="false" aria-label="Millions">M</button>
+  </div>
+  <button id="clear" aria-label="Effacer" hidden>✕</button>
+</div>
+
+<!-- Shown when the input is empty -->
+<div id="reference" class="card">
+  <table><tbody id="vndTable"></tbody></table>
+</div>
+
+<!-- Shown when the input has a value -->
+<div id="converted" hidden>
+  <div class="card result">
+    <div class="vnd" id="resVnd"></div>
+    <div class="eur" id="resEur"></div>
+  </div>
+  <div class="card">
+    <div class="bills-head">
+      <h2>Billets à donner</h2>
+      <div>
+        <button id="toggleAll">Tous les billets</button>
+        <button id="resetBills">Réinitialiser</button>
+      </div>
+    </div>
+    <div id="bills"></div>
+    <div class="summary" id="summary"></div>
+    <div class="hint">Appuie sur − ou + pour choisir un billet (🔒) : les autres s'ajustent. Appuie sur un billet 🔒 pour le libérer.</div>
+  </div>
+</div>
+
+<footer><button id="rateFooter"></button></footer>
+
+<dialog id="settings">
+  <h2>Taux de change</h2>
+  <div class="rate-line">
+    <span>1 € =</span>
+    <input id="rateInput" type="text" inputmode="numeric" autocomplete="off">
+    <span>₫</span>
+  </div>
+  <div class="err" id="rateErr"></div>
+  <div class="dlg-btns">
+    <button id="rateDefault">Valeur par défaut</button>
+  </div>
+  <div class="dlg-btns">
+    <button id="rateCancel">Annuler</button>
+    <button id="rateSave" class="primary">Enregistrer</button>
+  </div>
+</dialog>
+
+<script>
+"use strict";
+const DEFAULT_RATE = 30000;           // ₫ for 1 € (used until a rate is saved on the phone)
+const RATE_KEY = "vnd-eur-rate";
+const MAX_PRICE = 2_000_000_000;      // safety cap for the banknote search
+
+// Vietnamese banknotes in use. Colours follow the State Bank of Vietnam descriptions
+// (sbv.gov.vn "Typical features"): main colour -> secondary colour.
+const BILLS = [
+  { v: 500000, c: "linear-gradient(135deg,#1d4ed8,#6d4bc4)" }, // blue + bluish purple
+  { v: 200000, c: "linear-gradient(135deg,#7f1d1d,#b9503a)" }, // brownish red
+  { v: 100000, c: "linear-gradient(135deg,#14532d,#3f8f5a)" }, // dark green
+  { v: 50000,  c: "linear-gradient(135deg,#7a1f4a,#b5527c)" }, // red + purplish brown (pink-magenta)
+  { v: 20000,  c: "linear-gradient(135deg,#172554,#2f5fb3)" }, // dark blue
+  { v: 10000,  c: "linear-gradient(135deg,#5c3d1a,#b8ad48)" }, // dark brown on greenish yellow
+  { v: 5000,   c: "linear-gradient(135deg,#1e2f5c,#5a6f9e)" }, // dark blue (paper)
+  { v: 2000,   c: "linear-gradient(135deg,#3f2a1c,#80604a)" }, // dark brown (paper)
+  { v: 1000,   c: "linear-gradient(135deg,#4c1d6b,#8e5bb5)" }, // purple (paper)
+];
+
+const nf = new Intl.NumberFormat("fr-FR");
+const ef = new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" });
+const fmtVnd = n => nf.format(n) + " ₫";
+const fmtEur = n => ef.format(n);
+const shortVnd = v => v >= 1000 ? nf.format(v / 1000) + "k" : String(v);
+const $ = id => document.getElementById(id);
+
+/* ---------- Rate ---------- */
+function loadRate() {
+  const r = Number(localStorage.getItem(RATE_KEY));
+  return r > 0 && Number.isFinite(r) ? r : DEFAULT_RATE;
+}
+let rate = loadRate();
+
+/* ---------- Parsing ----------
+   inThousands = false (rate): "30000", "30 000", "30.000", "30k"
+   inThousands = true  (price): a plain number is in thousands: "150" = 150 000, "1,5" = 1 500.
+   Suffixes always win: "150k" = 150 000, "1,5m" = 1 500 000. */
+function parseAmount(text, inThousands = false) {
+  const s = text.toLowerCase().replace(/[\s  ₫]/g, "").replace(/đ|d$/g, "");
+  if (!s) return null;
+  const m = s.match(/^(\d+(?:[.,]\d+)?)([km])$/);
+  if (m) {
+    const n = parseFloat(m[1].replace(",", ".")) * (m[2] === "k" ? 1e3 : 1e6);
+    return Math.round(n);
+  }
+  if (inThousands) {
+    if (!/^\d+(?:[.,]\d+)?$/.test(s)) return null;
+    return Math.round(parseFloat(s.replace(",", ".")) * 1e3);
+  }
+  if (!/^[\d.,]+$/.test(s)) return null;
+  const n = Number(s.replace(/[.,]/g, ""));   // dong have no decimals: dots/commas are separators
+  return Number.isFinite(n) ? n : null;
+}
+
+/* ---------- Banknote search ----------
+   Find counts for the given notes whose total is the smallest amount >= target,
+   using the fewest notes. Works in units of 1 000 ₫ (smallest note). */
+function fillNotes(target, notes) {
+  const counts = {};
+  notes.forEach(v => counts[v] = 0);
+  const R = Math.ceil(Math.max(0, target) / 1000);
+  if (R === 0 || notes.length === 0) return counts;
+  const units = notes.map(v => v / 1000).sort((a, b) => b - a);
+  const L = R + units[0] - 1;                 // some total in [R, L] is always reachable
+  const best = new Int32Array(L + 1).fill(0x3fffffff);
+  const pick = new Int32Array(L + 1);
+  best[0] = 0;
+  for (let t = 1; t <= L; t++) {
+    for (const u of units) {                  // bigger notes first => ties favour big notes
+      if (u <= t && best[t - u] + 1 < best[t]) { best[t] = best[t - u] + 1; pick[t] = u; }
+    }
+  }
+  let t = R;
+  while (best[t] >= 0x3fffffff) t++;
+  for (; t > 0; t -= pick[t]) counts[pick[t] * 1000]++;
+  return counts;
+}
+
+/* ---------- State ---------- */
+let price = null;        // current price in ₫, or null when empty
+let counts = {};         // note value -> number of notes
+let locked = new Set();  // note values chosen by hand
+let showAll = false;
+
+function recompute() {
+  let lockedSum = 0;
+  locked.forEach(v => lockedSum += v * (counts[v] || 0));
+  const free = BILLS.map(b => b.v).filter(v => !locked.has(v));
+  Object.assign(counts, fillNotes(price - lockedSum, free));
+}
+
+function resetBills() {
+  counts = {}; locked = new Set();
+  BILLS.forEach(b => counts[b.v] = 0);
+  recompute();
+}
+
+function changeCount(v, delta) {
+  counts[v] = Math.max(0, (counts[v] || 0) + delta);
+  locked.add(v);
+  recompute();
+  renderBills();
+}
+
+/* ---------- Rendering ---------- */
+function renderReference() {
+  $("vndTable").innerHTML = [20000, 50000, 100000, 200000, 500000, 750000]
+    .map(v => `<tr><td>${shortVnd(v)}</td><td>${fmtEur(v / rate)}</td></tr>`).join("");
+  $("rateFooter").textContent = `1 € = ${fmtVnd(rate)}  ⚙️`;
+}
+
+function renderBills() {
+  const rows = BILLS.filter(b => showAll || counts[b.v] > 0 || locked.has(b.v)).map(b => {
+    const n = counts[b.v] || 0, isLocked = locked.has(b.v);
+    return `<div class="row${isLocked ? " locked" : ""}">
+      <div class="bill" style="background:${b.c}"${isLocked ? ` data-unlock="${b.v}" title="Libérer"` : ""}>${isLocked ? '<span class="lockbadge">🔒</span>' : ""}<span class="v">${shortVnd(b.v)}</span><span class="u">≈ ${fmtEur(b.v / rate)}</span></div>
+      <div class="mid"><span class="count">× ${n}</span><span class="sub">${fmtVnd(n * b.v)}</span><span class="sub">${fmtEur(n * b.v / rate)}</span></div>
+      <div class="ctrls">
+        <button data-v="${b.v}" data-d="-1" aria-label="Moins">−</button>
+        <button data-v="${b.v}" data-d="1" aria-label="Plus">+</button>
+      </div></div>`;
+  });
+  $("bills").innerHTML = rows.join("");
+  $("toggleAll").textContent = showAll ? "Masquer" : "Tous les billets";
+
+  const total = BILLS.reduce((s, b) => s + b.v * (counts[b.v] || 0), 0);
+  const both = v => `${fmtVnd(v)} (${fmtEur(v / rate)})`;
+  let html = `Total donné : <b>${both(total)}</b>`;
+  if (total > price) html += ` — <span class="extra">soit ${both(total - price)} de plus</span>`;
+  if (total < price) html += ` — <span class="missing">il manque ${both(price - total)}</span>`;
+  $("summary").innerHTML = html;
+}
+
+function render() {
+  renderReference();
+  const empty = price === null;
+  $("reference").hidden = !empty;
+  $("converted").hidden = empty;
+  $("clear").hidden = $("price").value === "";
+  if (empty) return;
+  $("resVnd").textContent = fmtVnd(price) + " ≈";
+  $("resEur").textContent = fmtEur(price / rate);
+  renderBills();
+}
+
+/* ---------- Events ---------- */
+/* Price input: plain numbers are in the unit chosen with K | M (K by default).
+   A typed "k" or "m" suffix always wins. */
+let millions = false;
+function updatePrice() {
+  const text = $("price").value;
+  let p = parseAmount(text, true);
+  if (p !== null && millions && !/[km]\s*$/i.test(text)) p *= 1000;
+  price = p === null || p <= 0 ? null : Math.min(p, MAX_PRICE);
+  if (price !== null) resetBills();     // a new price clears the hand-picked notes
+  document.querySelectorAll("#unitSel button").forEach(b => {
+    const on = (b.dataset.unit === "m") === millions;
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-checked", String(on));
+  });
+  render();
+}
+$("price").addEventListener("input", updatePrice);
+$("unitSel").addEventListener("pointerdown", e => e.preventDefault()); // keep the keyboard open
+$("unitSel").addEventListener("click", e => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  millions = b.dataset.unit === "m"; updatePrice(); $("price").focus();
+});
+$("clear").addEventListener("click", () => {
+  $("price").value = ""; millions = false; updatePrice(); $("price").focus();
+});
+$("bills").addEventListener("click", e => {
+  const btn = e.target.closest("button, [data-unlock]");
+  if (!btn) return;
+  if (btn.dataset.unlock) {
+    locked.delete(Number(btn.dataset.unlock));
+    recompute(); renderBills();
+  } else if (btn.dataset.v) {
+    changeCount(Number(btn.dataset.v), Number(btn.dataset.d));
+  }
+});
+$("toggleAll").addEventListener("click", () => { showAll = !showAll; renderBills(); });
+$("resetBills").addEventListener("click", () => { resetBills(); renderBills(); });
+
+/* Settings dialog */
+const dlg = $("settings");
+function openSettings() {
+  $("rateInput").value = nf.format(rate);
+  $("rateErr").textContent = "";
+  dlg.showModal();
+}
+$("openSettings").addEventListener("click", openSettings);
+$("rateFooter").addEventListener("click", openSettings);
+$("rateCancel").addEventListener("click", () => dlg.close());
+$("rateDefault").addEventListener("click", () => {
+  $("rateInput").value = nf.format(DEFAULT_RATE);
+  $("rateErr").textContent = "";
+});
+$("rateSave").addEventListener("click", () => {
+  const r = parseAmount($("rateInput").value);
+  if (!r || r <= 0) { $("rateErr").textContent = "Entre un nombre plus grand que 0."; return; }
+  rate = r;
+  if (r === DEFAULT_RATE) localStorage.removeItem(RATE_KEY);
+  else localStorage.setItem(RATE_KEY, String(r));
+  dlg.close();
+  render();
+});
+
+render();
+
+/* Offline support */
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => navigator.serviceWorker.register("sw.js"));
+}
+</script>
+</body>
+</html>
